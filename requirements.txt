@@ -1,0 +1,14 @@
+numpy
+pandas
+scikit-learn
+statsmodels
+matplotlib
+shiny
+altair
+seaborn
+plotly
+folium
+shinywidgets
+anywidget
+geopandas
+streamlit
