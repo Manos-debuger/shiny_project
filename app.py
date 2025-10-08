@@ -1,14 +1,15 @@
+
 import pandas as pd
 import plotly.express as px
 from shiny import App, ui, reactive
 from shinywidgets import output_widget, render_widget
 from statsmodels.tsa.arima.model import ARIMA
 
+# Load your data
 df = pd.read_csv(r"C:\Users\LENOVO\final_year_project\data\Combined_data.csv")
-
 df["Year"] = pd.to_numeric(df["Year"], errors="coerce")
 
-# This is for the user interface 
+# ---- User Interface ----
 app_ui = ui.page_navbar(
     ui.nav_panel(
         "📊 Overview",
@@ -16,16 +17,19 @@ app_ui = ui.page_navbar(
             ui.sidebar(
                 ui.input_selectize("country", "Select Country", sorted(df["Country"].unique())),
                 ui.input_selectize("type", "Select Type", sorted(df["Type"].unique()), multiple=True),
-                ui.input_slider("year_range", "Select Year Range",
-                                int(df["Year"].min()), int(df["Year"].max()),
-                                value=(int(df["Year"].min()), int(df["Year"].max())))
+                ui.input_slider(
+                    "year_range", "Select Year Range",
+                    int(df["Year"].min()), int(df["Year"].max()),
+                    value=(int(df["Year"].min()), int(df["Year"].max()))
+                )
             ),
             ui.card(
                 ui.card_header("📈 Forecast vs Actual"),
-                output_widget("forecast_plot")  
+                output_widget("forecast_plot")
             )
         )
     ),
+
     ui.nav_panel(
         "🔮 Forecast (ARIMA)",
         ui.page_sidebar(
@@ -35,16 +39,37 @@ app_ui = ui.page_navbar(
             ),
             ui.card(
                 ui.card_header("🔮 ARIMA TB Forecast"),
-                output_widget("arima_plot")  # ✅ use output_widget
+                output_widget("arima_plot")
             )
         )
     ),
+
+    # 🌍 NEW: Global Map Panel
+    ui.nav_panel(
+        "🌍 Global Map",
+        ui.page_sidebar(
+            ui.sidebar(
+                ui.input_slider(
+                    "map_year", "Select Year",
+                    int(df["Year"].min()), int(df["Year"].max()),
+                    value=int(df["Year"].max())
+                ),
+                ui.input_selectize("map_type", "Select Type", sorted(df["Type"].unique()))
+            ),
+            ui.card(
+                ui.card_header("🌍 Top 10 Countries with Highest TB Cases"),
+                output_widget("geo_plot")
+            )
+        )
+    ),
+
     title="TB Forecast Dashboard"
 )
 
-# code for the server side of the TB app
+# ---- Server Logic ----
 def server(input, output, session):
 
+    # Filtered data for Overview tab
     @reactive.Calc
     def filtered_data():
         d = df.copy()
@@ -55,8 +80,9 @@ def server(input, output, session):
         d = d[(d["Year"] >= input.year_range()[0]) & (d["Year"] <= input.year_range()[1])]
         return d
 
+    # Forecast vs Actual Plot
     @output
-    @render_widget 
+    @render_widget
     def forecast_plot():
         d = filtered_data()
         fig = px.line(
@@ -66,8 +92,9 @@ def server(input, output, session):
         fig.update_layout(legend=dict(orientation="h", y=-0.2))
         return fig
 
+    # ARIMA Forecast Plot
     @output
-    @render_widget  
+    @render_widget
     def arima_plot():
         d = df[(df["Country"] == input.country_forecast()) & (df["Type"] == input.type_forecast())]
 
@@ -75,7 +102,6 @@ def server(input, output, session):
             return px.scatter(title="No data available")
 
         series = d.set_index("Year")["Value"].sort_index()
-
         model = ARIMA(series, order=(1, 1, 1))
         model_fit = model.fit()
 
@@ -88,8 +114,58 @@ def server(input, output, session):
 
         return fig
 
+    # 🌍 Geo Plot for Top 10 Countries
+    @output
+    @render_widget
+    def geo_plot():
+        d = df[(df["Year"] == input.map_year()) & (df["Type"] == input.map_type())]
 
+        if d.empty:
+            return px.scatter_geo(title="No data available for selected year/type")
+
+        # Get top 10 countries by TB cases
+        top10 = d.nlargest(10, "Value")
+
+        fig = px.choropleth(
+            top10,
+            locations="Country",
+            locationmode="country names",
+            color="Value",
+            hover_name="Country",
+            title=f"Top 10 Countries with Highest TB Cases ({input.map_year()}, {input.map_type()})",
+            color_continuous_scale="Reds"
+        )
+        fig.update_geos(showframe=False, showcoastlines=True)
+        fig.update_layout(margin=dict(l=0, r=0, t=50, b=0))
+        return fig
+
+
+# ---- Run App ----
 app = App(app_ui, server)
 
 
-# in the terminal in vs code you use : shiny run --reload app.py  to  run the app 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
