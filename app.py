@@ -1,35 +1,22 @@
-
 import pandas as pd
 import plotly.express as px
-from shiny import App, ui, reactive
+from shiny import App, ui, reactive, render
 from shinywidgets import output_widget, render_widget
 from statsmodels.tsa.arima.model import ARIMA
 
-# Load your data
+# Load Main Data 
 df = pd.read_csv(r"C:\Users\LENOVO\final_year_project\data\Combined_data.csv")
 df["Year"] = pd.to_numeric(df["Year"], errors="coerce")
 
-# ---- User Interface ----
-app_ui = ui.page_navbar(
-    ui.nav_panel(
-        "📊 Overview",
-        ui.page_sidebar(
-            ui.sidebar(
-                ui.input_selectize("country", "Select Country", sorted(df["Country"].unique())),
-                ui.input_selectize("type", "Select Type", sorted(df["Type"].unique()), multiple=True),
-                ui.input_slider(
-                    "year_range", "Select Year Range",
-                    int(df["Year"].min()), int(df["Year"].max()),
-                    value=(int(df["Year"].min()), int(df["Year"].max()))
-                )
-            ),
-            ui.card(
-                ui.card_header("📈 Forecast vs Actual"),
-                output_widget("forecast_plot")
-            )
-        )
-    ),
+# Load ARIMA Model Results 
+arima_results = pd.read_csv(r"C:\Users\LENOVO\final_year_project\data\All_Model_Performance.csv")
 
+# Normalize column names for consistency
+arima_results.columns = [c.strip().lower().replace(" ", "_") for c in arima_results.columns]
+
+# UI 
+app_ui = ui.page_navbar(
+    # 🔮 Forecast (ARIMA)
     ui.nav_panel(
         "🔮 Forecast (ARIMA)",
         ui.page_sidebar(
@@ -39,12 +26,19 @@ app_ui = ui.page_navbar(
             ),
             ui.card(
                 ui.card_header("🔮 ARIMA TB Forecast"),
-                output_widget("arima_plot")
+                output_widget("arima_plot"),
+                ui.hr(),
+                ui.h5("📊 Model Performance Table"),
+                ui.output_data_frame("arima_table"),
+                ui.div(
+                    ui.output_data_frame("full_arima_csv"),
+                    style="max-height:400px; overflow-y:auto; margin-top:10px;"
+                )
             )
         )
     ),
 
-    # 🌍 NEW: Global Map Panel
+    # 🌍 Global Map
     ui.nav_panel(
         "🌍 Global Map",
         ui.page_sidebar(
@@ -54,11 +48,19 @@ app_ui = ui.page_navbar(
                     int(df["Year"].min()), int(df["Year"].max()),
                     value=int(df["Year"].max())
                 ),
-                ui.input_selectize("map_type", "Select Type", sorted(df["Type"].unique()))
+                ui.input_selectize("map_type", "Select Type", sorted(df["Type"].unique())),
+                ui.input_selectize(
+                    "map_top_n", "Select Top N Countries",
+                    choices=[10, 20, 30], selected=10
+                ),
             ),
             ui.card(
-                ui.card_header("🌍 Top 10 Countries with Highest TB Cases"),
-                output_widget("geo_plot")
+                ui.card_header("🌍 Countries with Highest TB Cases"),
+                output_widget("geo_plot"),
+                ui.card_footer(
+                    ui.h5("📋 Top Countries by TB Cases"),
+                    ui.output_data_frame("geo_table")
+                )
             )
         )
     ),
@@ -66,31 +68,8 @@ app_ui = ui.page_navbar(
     title="TB Forecast Dashboard"
 )
 
-# ---- Server Logic ----
+#  SERVER 
 def server(input, output, session):
-
-    # Filtered data for Overview tab
-    @reactive.Calc
-    def filtered_data():
-        d = df.copy()
-        if input.country():
-            d = d[d["Country"] == input.country()]
-        if input.type():
-            d = d[d["Type"].isin(input.type())]
-        d = d[(d["Year"] >= input.year_range()[0]) & (d["Year"] <= input.year_range()[1])]
-        return d
-
-    # Forecast vs Actual Plot
-    @output
-    @render_widget
-    def forecast_plot():
-        d = filtered_data()
-        fig = px.line(
-            d, x="Year", y="Value", color="Type",
-            markers=True, title="Forecast vs Actual TB Cases"
-        )
-        fig.update_layout(legend=dict(orientation="h", y=-0.2))
-        return fig
 
     # ARIMA Forecast Plot
     @output
@@ -99,7 +78,7 @@ def server(input, output, session):
         d = df[(df["Country"] == input.country_forecast()) & (df["Type"] == input.type_forecast())]
 
         if d.empty:
-            return px.scatter(title="No data available")
+            return px.scatter(title="No data available for selected filters")
 
         series = d.set_index("Year")["Value"].sort_index()
         model = ARIMA(series, order=(1, 1, 1))
@@ -111,61 +90,87 @@ def server(input, output, session):
         fig = px.line(title=f"ARIMA Forecast for {input.country_forecast()} ({input.type_forecast()})")
         fig.add_scatter(x=series.index, y=series.values, mode="lines+markers", name="Actual")
         fig.add_scatter(x=list(forecast_years), y=forecast.values, mode="lines+markers", name="Forecast")
-
+        fig.update_layout(legend=dict(orientation="h", y=-0.2))
         return fig
 
-    # 🌍 Geo Plot for Top 10 Countries
+    #  Filtered ARIMA Table 
+    @output
+    @render.data_frame
+    def arima_table():
+        d_model = arima_results.copy()
+        country_col = next((c for c in d_model.columns if "country" in c), None)
+        type_col = next((c for c in d_model.columns if "type" in c), None)
+
+        if country_col and type_col:
+            d_model = d_model[
+                (d_model[country_col] == input.country_forecast()) &
+                (d_model[type_col] == input.type_forecast())
+            ]
+
+        if d_model.empty:
+            preview = arima_results.head(10)
+            preview.insert(0, "Message", "⚠️ No matching performance data found. Showing preview instead.")
+            return preview
+
+        key_metrics = [c for c in ["aic", "bic", "rmse", "mae", "mse", "r2", "adj_r2"] if c in d_model.columns]
+        cols_to_show = [country_col, type_col] + key_metrics if country_col and type_col else key_metrics
+        d_show = d_model[cols_to_show].drop_duplicates().head(15)
+        return d_show
+
+    #  Full CSV Table (Unfiltered) 
+    @output
+    @render.data_frame
+    def full_arima_csv():
+        # Simply return the entire CSV contents
+        return arima_results.head(100)  # show first 100 rows for performance
+
+    # Filtered Data for Geo Plot 
+    @reactive.Calc
+    def geo_filtered_data():
+        d = df[(df["Year"] == input.map_year()) & (df["Type"] == input.map_type())]
+        if d.empty:
+            return pd.DataFrame(columns=["Country", "Value", "Percent"])
+
+        top_n = int(input.map_top_n())
+        d = d.nlargest(top_n, "Value").copy()
+        total = d["Value"].sum()
+        d["Percent"] = (d["Value"] / total * 100).round(2)
+        return d
+
+    #  Geo Plot 
     @output
     @render_widget
     def geo_plot():
-        d = df[(df["Year"] == input.map_year()) & (df["Type"] == input.map_type())]
-
-        if d.empty:
-            return px.scatter_geo(title="No data available for selected year/type")
-
-        # Get top 10 countries by TB cases
-        top10 = d.nlargest(10, "Value")
+        d_top = geo_filtered_data()
+        if d_top.empty:
+            return px.scatter_geo(title="No data available for selected filters")
 
         fig = px.choropleth(
-            top10,
+            d_top,
             locations="Country",
             locationmode="country names",
             color="Value",
             hover_name="Country",
-            title=f"Top 10 Countries with Highest TB Cases ({input.map_year()}, {input.map_type()})",
+            hover_data={"Percent": True},
+            title=f"Top {input.map_top_n()} Countries with Highest TB Cases ({input.map_year()}, {input.map_type()})",
             color_continuous_scale="Reds"
         )
         fig.update_geos(showframe=False, showcoastlines=True)
         fig.update_layout(margin=dict(l=0, r=0, t=50, b=0))
         return fig
 
+    # Table Under Geo Plot 
+    @output
+    @render.data_frame
+    def geo_table():
+        d_top = geo_filtered_data()
+        if d_top.empty:
+            return pd.DataFrame({"Message": ["No data available for selected filters."]})
 
-# ---- Run App ----
+        d_top = d_top.copy()
+        d_top["Rank"] = range(1, len(d_top) + 1)
+        return d_top[["Rank", "Country", "Value", "Percent"]]
+
+
+#  Run App 
 app = App(app_ui, server)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
