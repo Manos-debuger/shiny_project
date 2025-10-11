@@ -1,14 +1,6 @@
-numpy
 pandas
-scikit-learn
-statsmodels
-matplotlib
-shiny
-altair
-seaborn
 plotly
-folium
+shiny
 shinywidgets
-anywidget
-geopandas
-streamlit
+statsmodels
+numpy

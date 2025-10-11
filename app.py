@@ -5,17 +5,17 @@ from shinywidgets import output_widget, render_widget
 from statsmodels.tsa.arima.model import ARIMA
 
 # Load Data
-df = pd.read_csv(r"C:\Users\LENOVO\final_year_project\data\Combined_data.csv")
+df = pd.read_csv(r"data\Combined_data.csv")
 df["Year"] = pd.to_numeric(df["Year"], errors="coerce")
-arima_results = pd.read_csv(r"C:\Users\LENOVO\final_year_project\data\All_Model_Performance.csv")
-corr_df = pd.read_csv(r"C:\Users\LENOVO\final_year_project\data\correlation_matrix.csv")
+arima_results = pd.read_csv(r"data\All_Model_Performance.csv")
+corr_df = pd.read_csv(r"data\correlation_matrix.csv")
 
 
 # Extra selectable data files to show table for performance of model
 data_files = {
-    "All three features perfomance": r"C:\Users\LENOVO\final_year_project\data\Three_Feature_Performance_Model.csv",
-    "Sputum Performance": r"C:\Users\LENOVO\final_year_project\data\Sputum_Performance_Model.csv",
-    "All feature performance": r"C:\Users\LENOVO\final_year_project\data\All_Feature_Performance_Model.csv",
+    "All three features perfomance": r"data\All_Feature_Performance_Model.csv",
+    "Sputum Performance": r"data\Sputum_Performance_Model.csv",
+    "All feature performance": r"data\All_Feature_Performance_Model.csv",
 }
 
 # Clean column names
