@@ -1,0 +1,5 @@
+Model,Validation Accuracy,Test Accuracy,Validation Precision,Validation Recall,Validation F1-score,Test Precision,Test Recall,Test F1-score
+Logistic Regression,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0
+Decision Tree,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0
+Gradient Boosting,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0
+SVM,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0
